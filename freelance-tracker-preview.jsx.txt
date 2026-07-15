@@ -1,0 +1,461 @@
+import React, { useState, useMemo } from "react";
+import { Plus, X, Calendar, DollarSign, User, Trash2, ChevronRight } from "lucide-react";
+
+// ---------------------------------------------------------------------------
+// Data layer
+// ---------------------------------------------------------------------------
+// In a deployed build these three functions are the only things that need to
+// change: swap the mock arrays for `fetch('/projects.json')` /
+// `fetch('/clients.json')` calls against the CakePHP API in /backend.
+// Every field name below matches the CakePHP schema exactly so the swap is a
+// find-and-replace, not a rewrite.
+
+const STATUSES = [
+  { key: "intake", label: "Intake", stamp: "RECEIVED" },
+  { key: "in_progress", label: "In Progress", stamp: "IN HAND" },
+  { key: "revision", label: "Revision", stamp: "MARKED UP" },
+  { key: "delivered", label: "Delivered", stamp: "SENT" },
+];
+
+const TYPE_LABELS = {
+  editing: "Editing",
+  formatting: "Formatting",
+  illustration: "Illustration",
+  consulting: "Consulting",
+};
+
+const initialClients = [
+  { id: 1, name: "Marigold Press", email: "contact@marigoldpress.example" },
+  { id: 2, name: "Ada Torres", email: "ada.torres@example.com" },
+];
+
+const initialProjects = [
+  {
+    id: 1,
+    client_id: 1,
+    title: "Frontier Skies — full manuscript edit",
+    project_type: "editing",
+    status: "in_progress",
+    due_date: "2026-08-10",
+    rate: 850,
+    notes: "Second pass focuses on pacing in Act II.",
+  },
+  {
+    id: 2,
+    client_id: 2,
+    title: "Children's book interior formatting",
+    project_type: "formatting",
+    status: "intake",
+    due_date: "2026-07-28",
+    rate: 320,
+    notes: "Waiting on final illustration files.",
+  },
+  {
+    id: 3,
+    client_id: 1,
+    title: "Author bio + jacket copy polish",
+    project_type: "editing",
+    status: "revision",
+    due_date: "2026-07-20",
+    rate: 150,
+    notes: "Client wants a warmer tone on paragraph two.",
+  },
+  {
+    id: 4,
+    client_id: 2,
+    title: "Poetry chapbook layout",
+    project_type: "formatting",
+    status: "delivered",
+    due_date: "2026-07-05",
+    rate: 275,
+    notes: "",
+  },
+];
+
+function daysUntil(dateStr) {
+  if (!dateStr) return null;
+  const diff = new Date(dateStr) - new Date();
+  return Math.ceil(diff / (1000 * 60 * 60 * 24));
+}
+
+function StatusStamp({ statusKey }) {
+  const status = STATUSES.find((s) => s.key === statusKey);
+  const colors = {
+    intake: "text-[#8a7452] border-[#8a7452]",
+    in_progress: "text-[#B23A2F] border-[#B23A2F]",
+    revision: "text-[#C9A24B] border-[#C9A24B]",
+    delivered: "text-[#5c6b5e] border-[#5c6b5e]",
+  };
+  return (
+    <span
+      className={`inline-block -rotate-3 border-2 rounded-sm px-2 py-0.5 text-[10px] tracking-[0.15em] font-bold ${colors[statusKey]}`}
+      style={{ fontFamily: "'Space Mono', monospace" }}
+    >
+      {status.stamp}
+    </span>
+  );
+}
+
+function ProjectCard({ project, client, onAdvance, onDelete }) {
+  const due = daysUntil(project.due_date);
+  const overdue = due !== null && due < 0 && project.status !== "delivered";
+  const soon = due !== null && due >= 0 && due <= 5 && project.status !== "delivered";
+  const nextIndex = STATUSES.findIndex((s) => s.key === project.status) + 1;
+  const nextStatus = STATUSES[nextIndex];
+
+  return (
+    <div
+      className="relative bg-[#FFFDF8] border border-[#DCD5C6] rounded-sm p-4 shadow-[0_1px_0_#DCD5C6] mb-3"
+      style={{
+        backgroundImage:
+          "repeating-linear-gradient(transparent, transparent 27px, #EDE7D8 28px)",
+      }}
+    >
+      <div className="flex items-start justify-between gap-2 mb-2">
+        <h3
+          className="text-[15px] leading-snug text-[#211D18] pr-2"
+          style={{ fontFamily: "'Fraunces', serif", fontWeight: 600 }}
+        >
+          {project.title}
+        </h3>
+        <button
+          onClick={() => onDelete(project.id)}
+          className="text-[#B23A2F]/50 hover:text-[#B23A2F] shrink-0 mt-0.5"
+          aria-label="Delete project"
+        >
+          <Trash2 size={14} />
+        </button>
+      </div>
+
+      <div className="flex items-center gap-1.5 text-[12px] text-[#5c554a] mb-2">
+        <User size={12} />
+        <span>{client?.name ?? "Unknown client"}</span>
+        <span className="mx-1 text-[#DCD5C6]">·</span>
+        <span
+          className="uppercase tracking-wide text-[10px] text-[#8a7452]"
+          style={{ fontFamily: "'Space Mono', monospace" }}
+        >
+          {TYPE_LABELS[project.project_type]}
+        </span>
+      </div>
+
+      {project.notes && (
+        <p className="text-[13px] text-[#4a453c] mb-3 leading-relaxed">{project.notes}</p>
+      )}
+
+      <div className="flex items-center justify-between text-[12px] mb-3">
+        <span
+          className={`flex items-center gap-1 ${
+            overdue ? "text-[#B23A2F] font-semibold" : soon ? "text-[#a8842e] font-semibold" : "text-[#5c554a]"
+          }`}
+        >
+          <Calendar size={12} />
+          {project.due_date
+            ? overdue
+              ? `${Math.abs(due)}d overdue`
+              : due === 0
+              ? "Due today"
+              : `Due in ${due}d`
+            : "No due date"}
+        </span>
+        {project.rate ? (
+          <span className="flex items-center gap-1 text-[#5c554a]">
+            <DollarSign size={12} />
+            {Number(project.rate).toFixed(0)}
+          </span>
+        ) : null}
+      </div>
+
+      <div className="flex items-center justify-between">
+        <StatusStamp statusKey={project.status} />
+        {nextStatus && (
+          <button
+            onClick={() => onAdvance(project.id, nextStatus.key)}
+            className="flex items-center gap-1 text-[11px] text-[#211D18] hover:text-[#B23A2F] transition-colors"
+          >
+            Move to {nextStatus.label}
+            <ChevronRight size={12} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function NewProjectForm({ clients, onSubmit, onClose }) {
+  const [form, setForm] = useState({
+    title: "",
+    client_id: clients[0]?.id ?? "",
+    project_type: "editing",
+    due_date: "",
+    rate: "",
+    notes: "",
+  });
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    if (!form.title.trim() || !form.client_id) return;
+    onSubmit({
+      ...form,
+      client_id: Number(form.client_id),
+      rate: form.rate ? Number(form.rate) : null,
+      status: "intake",
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 bg-[#211D18]/40 flex items-center justify-center p-4 z-50">
+      <form
+        onSubmit={handleSubmit}
+        className="bg-[#FAF7F0] border border-[#DCD5C6] rounded-sm p-6 w-full max-w-md relative"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute top-4 right-4 text-[#5c554a] hover:text-[#211D18]"
+        >
+          <X size={18} />
+        </button>
+        <h2
+          className="text-xl mb-4 text-[#211D18]"
+          style={{ fontFamily: "'Fraunces', serif", fontWeight: 600 }}
+        >
+          New project
+        </h2>
+
+        <label className="block text-[11px] uppercase tracking-wide text-[#8a7452] mb-1">
+          Title
+        </label>
+        <input
+          value={form.title}
+          onChange={(e) => setForm({ ...form, title: e.target.value })}
+          className="w-full mb-3 px-3 py-2 bg-white border border-[#DCD5C6] rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-[#B23A2F]/40"
+          placeholder="Manuscript, book, or task name"
+        />
+
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label className="block text-[11px] uppercase tracking-wide text-[#8a7452] mb-1">
+              Client
+            </label>
+            <select
+              value={form.client_id}
+              onChange={(e) => setForm({ ...form, client_id: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-[#DCD5C6] rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-[#B23A2F]/40"
+            >
+              {clients.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="block text-[11px] uppercase tracking-wide text-[#8a7452] mb-1">
+              Type
+            </label>
+            <select
+              value={form.project_type}
+              onChange={(e) => setForm({ ...form, project_type: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-[#DCD5C6] rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-[#B23A2F]/40"
+            >
+              {Object.entries(TYPE_LABELS).map(([key, label]) => (
+                <option key={key} value={key}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mb-3">
+          <div>
+            <label className="block text-[11px] uppercase tracking-wide text-[#8a7452] mb-1">
+              Due date
+            </label>
+            <input
+              type="date"
+              value={form.due_date}
+              onChange={(e) => setForm({ ...form, due_date: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-[#DCD5C6] rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-[#B23A2F]/40"
+            />
+          </div>
+          <div>
+            <label className="block text-[11px] uppercase tracking-wide text-[#8a7452] mb-1">
+              Rate ($)
+            </label>
+            <input
+              type="number"
+              value={form.rate}
+              onChange={(e) => setForm({ ...form, rate: e.target.value })}
+              className="w-full px-3 py-2 bg-white border border-[#DCD5C6] rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-[#B23A2F]/40"
+              placeholder="0"
+            />
+          </div>
+        </div>
+
+        <label className="block text-[11px] uppercase tracking-wide text-[#8a7452] mb-1">
+          Notes
+        </label>
+        <textarea
+          value={form.notes}
+          onChange={(e) => setForm({ ...form, notes: e.target.value })}
+          rows={2}
+          className="w-full mb-4 px-3 py-2 bg-white border border-[#DCD5C6] rounded-sm text-sm focus:outline-none focus:ring-2 focus:ring-[#B23A2F]/40"
+          placeholder="Anything worth remembering"
+        />
+
+        <button
+          type="submit"
+          className="w-full bg-[#B23A2F] text-[#FAF7F0] py-2.5 rounded-sm text-sm font-semibold tracking-wide hover:bg-[#98322A] transition-colors"
+        >
+          Add to Intake
+        </button>
+      </form>
+    </div>
+  );
+}
+
+export default function App() {
+  const [clients] = useState(initialClients);
+  const [projects, setProjects] = useState(initialProjects);
+  const [showForm, setShowForm] = useState(false);
+  const [activeClient, setActiveClient] = useState("all");
+
+  const clientById = useMemo(
+    () => Object.fromEntries(clients.map((c) => [c.id, c])),
+    [clients]
+  );
+
+  const visibleProjects = useMemo(
+    () =>
+      activeClient === "all"
+        ? projects
+        : projects.filter((p) => p.client_id === activeClient),
+    [projects, activeClient]
+  );
+
+  function handleAdd(newProject) {
+    setProjects((prev) => [...prev, { ...newProject, id: Math.max(0, ...prev.map((p) => p.id)) + 1 }]);
+    setShowForm(false);
+  }
+
+  function handleAdvance(id, status) {
+    setProjects((prev) => prev.map((p) => (p.id === id ? { ...p, status } : p)));
+  }
+
+  function handleDelete(id) {
+    setProjects((prev) => prev.filter((p) => p.id !== id));
+  }
+
+  const activeRevenue = projects
+    .filter((p) => p.status !== "delivered")
+    .reduce((sum, p) => sum + (Number(p.rate) || 0), 0);
+
+  return (
+    <div className="min-h-screen bg-[#F4EFE2] text-[#211D18]">
+      <style>{`
+        @import url('https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,600;9..144,700&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap');
+        * { font-family: 'Inter', sans-serif; }
+      `}</style>
+
+      <header className="border-b border-[#DCD5C6] bg-[#FAF7F0]">
+        <div className="max-w-6xl mx-auto px-6 py-6 flex items-end justify-between flex-wrap gap-4">
+          <div>
+            <p
+              className="text-[11px] uppercase tracking-[0.2em] text-[#B23A2F] mb-1"
+              style={{ fontFamily: "'Space Mono', monospace" }}
+            >
+              Editorial Desk
+            </p>
+            <h1
+              className="text-[32px] text-[#211D18]"
+              style={{ fontFamily: "'Fraunces', serif", fontWeight: 700 }}
+            >
+              The Slush Pile
+            </h1>
+            <p className="text-[13px] text-[#5c554a] mt-1">
+              Every manuscript, format job, and revision on your desk — one glance, one board.
+            </p>
+          </div>
+          <button
+            onClick={() => setShowForm(true)}
+            className="flex items-center gap-2 bg-[#211D18] text-[#FAF7F0] px-4 py-2.5 rounded-sm text-sm font-semibold hover:bg-[#3a332b] transition-colors"
+          >
+            <Plus size={16} />
+            New project
+          </button>
+        </div>
+
+        <div className="max-w-6xl mx-auto px-6 pb-4 flex items-center gap-2 flex-wrap">
+          <button
+            onClick={() => setActiveClient("all")}
+            className={`text-[12px] px-3 py-1 rounded-full border ${
+              activeClient === "all"
+                ? "bg-[#211D18] text-[#FAF7F0] border-[#211D18]"
+                : "border-[#DCD5C6] text-[#5c554a] hover:border-[#B23A2F]"
+            }`}
+          >
+            All clients
+          </button>
+          {clients.map((c) => (
+            <button
+              key={c.id}
+              onClick={() => setActiveClient(c.id)}
+              className={`text-[12px] px-3 py-1 rounded-full border ${
+                activeClient === c.id
+                  ? "bg-[#211D18] text-[#FAF7F0] border-[#211D18]"
+                  : "border-[#DCD5C6] text-[#5c554a] hover:border-[#B23A2F]"
+              }`}
+            >
+              {c.name}
+            </button>
+          ))}
+          <span
+            className="ml-auto text-[12px] text-[#5c554a]"
+            style={{ fontFamily: "'Space Mono', monospace" }}
+          >
+            ${activeRevenue.toFixed(0)} in active work
+          </span>
+        </div>
+      </header>
+
+      <main className="max-w-6xl mx-auto px-6 py-8">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-5">
+          {STATUSES.map((status) => {
+            const columnProjects = visibleProjects.filter((p) => p.status === status.key);
+            return (
+              <div key={status.key}>
+                <div className="flex items-center justify-between mb-3 pb-2 border-b-2 border-[#211D18]">
+                  <h2
+                    className="text-[13px] uppercase tracking-wide"
+                    style={{ fontFamily: "'Space Mono', monospace" }}
+                  >
+                    {status.label}
+                  </h2>
+                  <span className="text-[11px] text-[#8a7452]">{columnProjects.length}</span>
+                </div>
+                {columnProjects.length === 0 && (
+                  <p className="text-[12px] text-[#8a7452] italic py-4">Nothing here yet.</p>
+                )}
+                {columnProjects.map((project) => (
+                  <ProjectCard
+                    key={project.id}
+                    project={project}
+                    client={clientById[project.client_id]}
+                    onAdvance={handleAdvance}
+                    onDelete={handleDelete}
+                  />
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      </main>
+
+      {showForm && (
+        <NewProjectForm clients={clients} onSubmit={handleAdd} onClose={() => setShowForm(false)} />
+      )}
+    </div>
+  );
+}
